@@ -26,7 +26,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "7.10.1",
-    "better-auth": "1.7.27",
+    "better-auth": "1.7.29",
     "cors": "2.8.6",
     "dotenv": "18.0.10",
     "express": "5.3.0",
@@ -43,15 +43,15 @@
     "@types/node": "26.6.5",
     "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
-    "eslint": "10.15.0",
-    "eslint-config-prettier": "10.1.8",
-    "globals": "17.14.0",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "globals": "17.15.0",
     "prisma": "7.10.1",
     "supertest": "7.3.2",
     "tsx": "4.23.15",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "8.73.0",
+    "typescript-eslint": "8.74.0",
     "typescript-native": "npm:typescript@7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
