@@ -26,6 +26,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # El nivel mínimo (high) vive en pnpm-workspace.yaml; aquí solo se ejecuta.
+      - name: Audit dependencies
+        run: pnpm audit
+
       # El cliente de Prisma se genera en `src/generated` (ignorado por git).
       - name: Generate Prisma client
         run: pnpm --filter api db:generate

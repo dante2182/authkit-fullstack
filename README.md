@@ -522,38 +522,36 @@ El formato se ejecuta siempre desde la raíz: las apps no tienen scripts `format
 
 Si el hook falla, el commit se cancela.
 
-## Convención de commits
+## Convención para los commits
 
-Se recomienda seguir **Conventional Commits** con el formato:
+Cada commit debe comenzar con el tipo de cambio seguido de una descripción breve y clara.
 
-```
-<tipo>(<scope opcional>): <descripción>
-```
+| Tipo               | Emoji |       Código corto        | Uso                                                                        |
+| ------------------ | :---: | :-----------------------: | -------------------------------------------------------------------------- |
+| `feat` / `feature` |  ✨   |       `:sparkles:`        | Añadir una nueva funcionalidad.                                            |
+| `fix` / `bugfix`   |  🐛   |          `:bug:`          | Corregir un error.                                                         |
+| `hotfix`           |  🚑   |       `:ambulance:`       | Aplicar una corrección urgente en producción.                              |
+| `refactor`         |  ♻️   |        `:recycle:`        | Reestructurar el código sin alterar su comportamiento.                     |
+| `chore`            |  🔧   |        `:wrench:`         | Realizar tareas de mantenimiento, configuración o actualizar dependencias. |
+| `release`          |  🚀   | `:rocket:` / `:bookmark:` | Publicar una versión o realizar un despliegue.                             |
+| `docs`             |  📝   |         `:memo:`          | Modificar o ampliar la documentación.                                      |
+| `style`            |  🎨   |          `:art:`          | Cambiar formato, estilos o diseño de la interfaz.                          |
+| `test`             |  ✅   |   `:white_check_mark:`    | Añadir o actualizar pruebas unitarias o de integración.                    |
+| `perf`             |  ⚡   |          `:zap:`          | Mejorar el rendimiento.                                                    |
 
-| Tipo       | Para qué                                    |
-| ---------- | ------------------------------------------- |
-| `feat`     | Nueva funcionalidad                         |
-| `fix`      | Corrección de un bug                        |
-| `docs`     | Solo documentación                          |
-| `style`    | Formato, sin cambios de comportamiento      |
-| `refactor` | Reestructura sin cambiar comportamiento     |
-| `perf`     | Mejora de rendimiento                       |
-| `test`     | Tests                                       |
-| `build`    | Build, dependencias, tooling de empaquetado |
-| `ci`       | Configuración de integración continua       |
-| `chore`    | Tareas varias (deps, config)                |
-| `revert`   | Revertir un commit anterior                 |
+### Formato recomendado
 
-Scopes recomendados: `web`, `api`, `repo`, `deps`.
-
-```bash
-git commit -m "feat(web): añade pantalla de login"
-git commit -m "fix(api): corrige la validación del email"
-git commit -m "chore(repo): actualiza dependencias"
+```text
+"😊" <tipo>:<descripción breve>
 ```
 
-Los títulos pueden escribirse en español. Se recomienda el modo imperativo, sin punto final y
-un máximo de 100 caracteres en la cabecera.
+### Ejemplos
+
+```text
+✨ feat(form): añadir el formulario de contacto
+🐛 fix(email-validation): corregir la validación del correo electrónico
+📝 docs(readme): actualizar las instrucciones de instalación
+```
 
 > El formato es una recomendación: no hay validación automática del mensaje de commit. Los hooks
 > solo comprueban formato, lint y tipos del código.
