@@ -19,6 +19,9 @@ migrations
 # Scripts de Husky (shell, sin parser en Prettier)
 .husky
 
+# Imágenes vectoriales (Prettier no tiene parser de SVG)
+*.svg
+
 # Lockfile y licencia (se mantienen tal cual)
 pnpm-lock.yaml
 package-lock.json
