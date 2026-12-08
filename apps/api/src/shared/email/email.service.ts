@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js'
+import { logger } from '../../config/logger.js'
 
 export interface EmailMessage {
   to: string
@@ -46,7 +47,7 @@ export const emailService = {
     // Sin clave (desarrollo y tests) se registra solo asunto y destinatario, nunca el
     // cuerpo con el token. En producción es inalcanzable (RESEND_API_KEY obligatoria).
     if (env.NODE_ENV === 'development') {
-      console.info(`[email] ${message.subject} → ${message.to}`)
+      logger.info({ subject: message.subject, to: message.to }, 'Email impreso en consola')
     }
   },
 }

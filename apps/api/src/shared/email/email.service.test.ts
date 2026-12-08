@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emailService, sendWithResend } from './email.service.js'
 
+// El logger real escribe a stdout (y en desarrollo vía worker de pino-pretty):
+// se intercepta el módulo para inspeccionar exactamente lo que se registra.
+const { loggerInfo } = vi.hoisted(() => ({ loggerInfo: vi.fn() }))
+vi.mock('../../config/logger.js', () => ({
+  logger: { info: loggerInfo, error: vi.fn() },
+}))
+
 const message = {
   to: 'destinatario@example.com',
   subject: 'Asunto de prueba',
@@ -55,16 +62,15 @@ describe('emailService.send', () => {
   it('en desarrollo registra el asunto y el destinatario, nunca el cuerpo con el enlace', async () => {
     vi.stubEnv('NODE_ENV', 'development')
     vi.resetModules()
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
 
     const { emailService: devEmailService } = await import('./email.service.js')
     await devEmailService.send(message)
 
-    const logged = info.mock.calls.flat().join(' ')
+    const logged = JSON.stringify(loggerInfo.mock.calls)
     expect(logged).toContain(message.to)
+    expect(logged).toContain(message.subject)
     expect(logged).not.toContain(message.text)
 
-    info.mockRestore()
     vi.unstubAllEnvs()
     vi.resetModules()
   })

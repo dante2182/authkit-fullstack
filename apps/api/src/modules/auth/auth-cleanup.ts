@@ -1,4 +1,5 @@
 import { env } from '../../config/env.js'
+import { logger } from '../../config/logger.js'
 import { prisma } from '../../config/prisma.js'
 
 const MINUTE_MS = 60_000
@@ -27,12 +28,13 @@ async function runCleanup(): Promise<void> {
       deleteExpiredSessions(),
       deleteExpiredVerifications(),
     ])
-    console.log(
-      `[auth-cleanup] ${sessions} sesión(es) y ${verifications} verificación(es) expiradas eliminadas`,
+    logger.info(
+      { sessions, verifications },
+      'Limpieza de sesiones y verificaciones expiradas completada',
     )
   } catch (error) {
     // Un fallo de limpieza no debe tumbar el proceso.
-    console.error('[auth-cleanup] Error al eliminar filas expiradas:', error)
+    logger.error({ err: error }, 'Error al eliminar filas expiradas')
   }
 }
 

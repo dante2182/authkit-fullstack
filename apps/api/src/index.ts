@@ -1,5 +1,6 @@
 import { app } from './app.js'
 import { env } from './config/env.js'
+import { logger } from './config/logger.js'
 import { prisma } from './config/prisma.js'
 import { startAuthCleanup } from './modules/auth/auth-cleanup.js'
 
@@ -7,7 +8,7 @@ import { startAuthCleanup } from './modules/auth/auth-cleanup.js'
 const SHUTDOWN_TIMEOUT_MS = 10_000
 
 const server = app.listen(env.PORT, () => {
-  console.log(`API escuchando en http://localhost:${env.PORT}`)
+  logger.info({ port: env.PORT }, 'API escuchando')
 })
 
 // Limpieza periódica de sesiones y verificaciones expiradas (null en tests).
@@ -20,21 +21,21 @@ function shutdown(signal: NodeJS.Signals): void {
   if (shuttingDown) return
   shuttingDown = true
 
-  console.log(`[server] ${signal} recibido: cerrando...`)
+  logger.info({ signal }, 'Señal recibida: cerrando servidor')
   if (cleanupTimer) clearInterval(cleanupTimer)
 
   const forceExit = setTimeout(() => {
-    console.error('[server] Cierre forzado: se agotó el tiempo de apagado')
+    logger.error('Cierre forzado: se agotó el tiempo de apagado')
     process.exit(1)
   }, SHUTDOWN_TIMEOUT_MS)
   forceExit.unref()
 
   server.close((error) => {
     void (async () => {
-      if (error) console.error('[server] Error al cerrar HTTP:', error)
+      if (error) logger.error({ err: error }, 'Error al cerrar HTTP')
 
       await prisma.$disconnect().catch((disconnectError: unknown) => {
-        console.error('[server] Error al desconectar Prisma:', disconnectError)
+        logger.error({ err: disconnectError }, 'Error al desconectar Prisma')
       })
 
       clearTimeout(forceExit)

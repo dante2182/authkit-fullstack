@@ -19,7 +19,7 @@ import { healthRouter } from './modules/health/health.routes.js'
 import { router } from './routes/index.js'
 import { errorHandler } from './shared/errors/error-handler.js'
 import { notFoundHandler } from './shared/middlewares/not-found.js'
-import { createRequestId } from './shared/middlewares/request-id.js'
+import { requestLogger } from './shared/middlewares/request-logger.js'
 
 export const trustProxy = parseTrustProxy(env.TRUST_PROXY)
 
@@ -30,7 +30,7 @@ app.set('trust proxy', trustProxy)
 app.disable('x-powered-by')
 
 app.use(helmet())
-app.use(createRequestId({ accessLog: env.ACCESS_LOG_ENABLED }))
+app.use(requestLogger)
 app.use(cors(corsOptions))
 
 // Fija el callback de los enlaces: sin esto un callbackURL manipulado redirige fuera del sitio.
