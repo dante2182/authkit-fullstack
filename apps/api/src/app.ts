@@ -14,35 +14,14 @@ import {
   sensitiveNewEmailRateLimit,
   usersRateLimit,
 } from './config/rate-limit.js'
+import { parseTrustProxy } from './config/trust-proxy.js'
 import { healthRouter } from './modules/health/health.routes.js'
 import { router } from './routes/index.js'
 import { errorHandler } from './shared/errors/error-handler.js'
 import { notFoundHandler } from './shared/middlewares/not-found.js'
 import { createRequestId } from './shared/middlewares/request-id.js'
 
-// `true` se rechaza: confiar en cualquier proxy permite falsificar la IP y saltarse el rate limit.
-export function parseTrustProxy(value: string): boolean | number | string[] {
-  const trimmed = value.trim()
-
-  if (trimmed === '' || trimmed === 'false') return false
-  if (trimmed === 'true') {
-    throw new Error(
-      'TRUST_PROXY=true no está permitido: indica el número de proxies (p. ej. 1) o una lista de IPs/CIDR',
-    )
-  }
-  if (/^\d+$/.test(trimmed)) return Number(trimmed)
-
-  return trimmed
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-}
-
 export const trustProxy = parseTrustProxy(env.TRUST_PROXY)
-
-if (env.NODE_ENV === 'production' && trustProxy === false) {
-  console.warn('[server] TRUST_PROXY=false en producción: revisa si hay un proxy delante')
-}
 
 export const app: Express = express()
 

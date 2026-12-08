@@ -1,7 +1,7 @@
 import { app } from './app.js'
 import { env } from './config/env.js'
 import { prisma } from './config/prisma.js'
-import { startSessionCleanup } from './modules/auth/session-cleanup.js'
+import { startAuthCleanup } from './modules/auth/auth-cleanup.js'
 
 // Tiempo máximo para cerrar HTTP y Prisma antes de forzar la salida.
 const SHUTDOWN_TIMEOUT_MS = 10_000
@@ -10,8 +10,8 @@ const server = app.listen(env.PORT, () => {
   console.log(`API escuchando en http://localhost:${env.PORT}`)
 })
 
-// Limpieza periódica de sesiones expiradas (null en tests).
-const cleanupTimer = startSessionCleanup()
+// Limpieza periódica de sesiones y verificaciones expiradas (null en tests).
+const cleanupTimer = startAuthCleanup()
 
 let shuttingDown = false
 

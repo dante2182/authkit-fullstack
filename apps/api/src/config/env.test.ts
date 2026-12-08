@@ -7,6 +7,8 @@ const productionEnv = {
   BETTER_AUTH_SECRET: 'a'.repeat(32),
   BETTER_AUTH_URL: 'https://api.example.com',
   CORS_ORIGIN: 'https://app.example.com',
+  EMAIL_FROM: 'AuthKit <no-reply@example.com>',
+  TRUST_PROXY: '1',
 }
 
 describe('envSchema', () => {
@@ -89,6 +91,10 @@ describe('modos de autenticación', () => {
 
     expect(parsed.AUTH_EMAIL_PASSWORD_ENABLED).toBe(true)
     expect(parsed.AUTH_SIGN_UP_ENABLED).toBe(true)
+  })
+
+  it('en desarrollo no exige verificar el email por defecto', () => {
+    expect(envSchema.parse(devEnv).AUTH_REQUIRE_EMAIL_VERIFICATION).toBe(false)
   })
 
   it('interpreta "false" en AUTH_EMAIL_PASSWORD_ENABLED', () => {

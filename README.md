@@ -69,7 +69,7 @@ La plantilla no incluye Docker: cada usuario despliega la web y la API donde pre
 | `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición. Default `false`: `x-request-id` se emite igual. |
 | `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Se inyecta en build.                                 |
 
-`NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://` o apunta a `localhost`.
+`NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://`, apunta a `localhost`, `TRUST_PROXY` queda sin configurar (`false`), `BETTER_AUTH_SECRET` conserva el valor de ejemplo o `EMAIL_FROM` usa `@authkit.local`. También exige verificar el email salvo que se desactive explícitamente.
 
 ### Cookies según topología
 
@@ -156,6 +156,10 @@ del prefijo de la API.
 | GET    | `/api/admin/users`                  | Cookie | Lista usuarios paginada, con búsqueda parcial por `email` (ADMIN verificado) |
 | PATCH  | `/api/admin/users/:id/role`         | Cookie | Cambia el rol de un usuario (ADMIN verificado)                               |
 
+El borrado de cuenta elimina también sus sesiones y cuentas vinculadas (cascade) y
+las filas de `verification` ligadas al usuario, así que no queda ningún token de reset
+vivo. Las verificaciones caducadas se purgan periódicamente junto a las sesiones.
+
 `/api/auth/*` lo sirve el handler nativo de better-auth. `BETTER_AUTH_URL` es el
 origen sin prefijo (`http://localhost:4000`): better-auth añade `/api/auth` con
 `basePath`.
@@ -187,11 +191,11 @@ Dos flags eligen con qué se entra. Los defaults reproducen el comportamiento
 histórico: credenciales activas y registro abierto. Se aplican en el servidor, no
 solo en la UI.
 
-| Variable                          | Default | Qué hace                                                  |
-| --------------------------------- | ------- | --------------------------------------------------------- |
-| `AUTH_EMAIL_PASSWORD_ENABLED`     | `true`  | Habilita login y registro con email/contraseña            |
-| `AUTH_SIGN_UP_ENABLED`            | `true`  | Permite crear cuentas nuevas (credenciales y proveedores) |
-| `AUTH_REQUIRE_EMAIL_VERIFICATION` | `false` | Exige verificar el email para entrar con credenciales     |
+| Variable                          | Default                   | Qué hace                                               |
+| --------------------------------- | ------------------------- | ------------------------------------------------------ |
+| `AUTH_EMAIL_PASSWORD_ENABLED`     | `true`                    | Habilita login y registro con email/contraseña         |
+| `AUTH_SIGN_UP_ENABLED`            | `true`                    | Permite crear cuentas nuevas (credenciales y sociales) |
+| `AUTH_REQUIRE_EMAIL_VERIFICATION` | `false` (`true` en prod.) | Exige verificar el email para entrar con credenciales  |
 
 | Caso                           | Configuración                                             |
 | ------------------------------ | --------------------------------------------------------- |
@@ -236,9 +240,14 @@ Cubierto por `src/modules/auth/account-linking.test.ts`.
 ### Trust proxy
 
 `TRUST_PROXY` controla `app.set('trust proxy', ...)` y, con ello, la IP que ven el rate
-limit y `req.ip`. Ajusta el valor al hosting: `false` sin proxy, `1` con un salto
-(Vercel, Render, Railway, Fly.io, un Nginx) o una lista de IPs/CIDR. `true` está
-prohibido porque permite falsificar la IP y saltarse el rate limit.
+limit y `req.ip`. Ajusta el valor al hosting: `1` con un salto (Vercel, Render,
+Railway, Fly.io, un Nginx), `1,2` con varios saltos encadenados, `0` si la API está
+expuesta directamente, o una lista de IPs/CIDR. `true` está prohibido porque permite
+falsificar la IP y saltarse el rate limit.
+
+En producción no puede quedar en `false` (el valor de `.env.example`): todos los
+clientes compartirían el cubo de rate limit del proxy y un atacante podría bloquear
+a todo el mundo. La API falla al arrancar. Usa `0` solo si no hay ningún proxy delante.
 
 ### Logs
 
@@ -258,14 +267,16 @@ cualquier caso, así que puedes correlacionar desde el navegador o el proxy.
   responde `403` con "The domain is not verified" si el remitente no pertenece a un
   dominio verificado, así que los enlaces de verificación, recuperación y cambio de
   correo no llegarían. Verificar el dominio (registros DNS en Resend) es un paso manual
-  del despliegue: nada en el código lo valida.
+  del despliegue: nada en el código lo valida, salvo el remitente de ejemplo
+  `@authkit.local`, que la API rechaza al arrancar en producción.
 - El envío usa fetch nativo contra la API de Resend (sin SDK) y los tests lo sustituyen
   con `vi.mock`.
 - Los callbacks de better-auth **no** esperan al envío: el correo sale en segundo plano
   y un fallo de Resend se registra sin romper la petición.
-- El correo de verificación se envía al registrarse pero **no** bloquea el login:
-  `requireEmailVerification` sigue en `false`, así que `emailVerified` queda disponible
-  para exigirlo solo en las rutas sensibles.
+- El correo de verificación se envía al registrarse. En producción
+  `AUTH_REQUIRE_EMAIL_VERIFICATION` pasa a `true` por defecto y el login queda
+  bloqueado hasta verificar; en desarrollo sigue en `false` para no bloquear un email
+  mal escrito.
 - El reset de contraseña revoca todas las sesiones del usuario
   (`revokeSessionsOnPasswordReset`).
 - Los enlaces del correo apuntan a la API (`/api/auth/...`). El destino de la
@@ -278,10 +289,11 @@ cualquier caso, así que puedes correlacionar desde el navegador o el proxy.
 Hay dos mecanismos independientes:
 
 - **Login con credenciales**: `AUTH_REQUIRE_EMAIL_VERIFICATION=true` activa
-  `emailAndPassword.requireEmailVerification` de better-auth. Un usuario con
-  `emailVerified: false` recibe `403 EMAIL_NOT_VERIFIED` al iniciar sesión y se le
-  reenvía el enlace. El login social no se ve afectado: better-auth lo controla por
-  proveedor (`requireEmailVerification` en cada uno), no con esta variable.
+  `emailAndPassword.requireEmailVerification` de better-auth. En producción es el
+  default; `false` lo desactiva explícitamente. Un usuario con `emailVerified: false`
+  recibe `403 EMAIL_NOT_VERIFIED` al iniciar sesión y se le reenvía el enlace. El login
+  social no se ve afectado: better-auth lo controla por proveedor
+  (`requireEmailVerification` en cada uno), no con esta variable.
 - **Rutas concretas**: `requireVerifiedEmail` (`src/modules/auth/auth.middleware.ts`)
   devuelve `401` sin sesión y `403` con código `EMAIL_NOT_VERIFIED` si
   `emailVerified` es `false`.
@@ -369,8 +381,8 @@ Solo se devuelven campos seguros (`id`, `name`, `email`, `emailVerified`, `role`
 - No se puede dejar el sistema sin ningún `ADMIN` (la comprobación corre en una
   transacción `Serializable`).
 - Al quitar privilegios se revocan **todas** las sesiones del usuario afectado.
-- El cambio se registra con pino (`admin.role.changed`) con ids y roles, sin datos
-  sensibles.
+- El cambio se registra en la tabla `audit_log` (`role.change`, ids, roles y sesiones
+  revocadas) y en pino (`admin.role.changed`), sin datos sensibles.
 
 #### Bootstrap del primer administrador
 
@@ -477,8 +489,8 @@ pnpm --filter api test:watch  # modo watch
 - Cobertura: registro (cookie httpOnly, sin `token` en el body), acceso protegido solo
   con esa cookie, login, logout (con y sin cookie), cookie falsificada, sesión
   expirada, `GET/PATCH/DELETE /api/users/me`, validaciones de entrada, limpieza de
-  sesiones expiradas, permisos y roles (anti-escalada, paginación, último admin,
-  revocación de sesiones y frescura del rol sin `cookieCache`).
+  sesiones y verificaciones expiradas, permisos y roles (anti-escalada, paginación,
+  último admin, revocación de sesiones y frescura del rol sin `cookieCache`).
 
 CI: `.github/workflows/ci.yml` ejecuta `format:check`, `lint`, `typecheck`, `test` y
 `build` en cada push a `main` y en cada pull request. Arranca el PostgreSQL que ya trae el

@@ -202,6 +202,38 @@ describe('PATCH /api/admin/users/:id/role', () => {
     expect(stored.role).toBe(Role.ADMIN)
   })
 
+  it('registra el cambio de rol en el audit log', async () => {
+    const admin = await registerAdmin()
+    const target = await registerUser('target@example.com')
+
+    await request(app)
+      .patch(`/api/admin/users/${target.id}/role`)
+      .set('Cookie', admin.cookie)
+      .send({ role: Role.ADMIN })
+
+    const entries = await prisma.auditLog.findMany()
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({
+      actorId: admin.id,
+      action: 'role.change',
+      targetType: 'user',
+      targetId: target.id,
+      metadata: { previousRole: Role.USER, newRole: Role.ADMIN, sessionsRevoked: 0 },
+    })
+  })
+
+  it('no registra auditoría si el rol no cambia', async () => {
+    const admin = await registerAdmin()
+    const target = await registerUser('target@example.com')
+
+    await request(app)
+      .patch(`/api/admin/users/${target.id}/role`)
+      .set('Cookie', admin.cookie)
+      .send({ role: Role.USER })
+
+    expect(await prisma.auditLog.count()).toBe(0)
+  })
+
   it('rechaza que un admin cambie su propio rol', async () => {
     const admin = await registerAdmin()
 

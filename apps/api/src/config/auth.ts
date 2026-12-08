@@ -38,7 +38,8 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
-    // Envía el correo al registrarse, pero la verificación no bloquea el login.
+    // Envía el correo al registrarse. Si AUTH_REQUIRE_EMAIL_VERIFICATION está activo,
+    // el login con credenciales queda bloqueado hasta verificar.
     sendOnSignUp: true,
     sendVerificationEmail: async ({ user, url }) => {
       sendEmailInBackground(verificationEmail({ to: user.email, name: user.name }, url))
