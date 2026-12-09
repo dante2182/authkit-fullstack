@@ -1,20 +1,49 @@
-# Ejemplo de despliegue de apps/web con Nginx.
+# Ejemplo de despliegue de apps/web con Nginx y TLS.
 # `pnpm --filter web build` genera el contenido estático en apps/web/dist.
+#
+# Copia este fichero a /etc/nginx/conf.d/authkit-web.conf y el snippet de
+# cabeceras a /etc/nginx/snippets/authkit-headers.conf. Ajusta server_name,
+# las rutas del certificado, root y el origen de la API.
 
 server {
   listen 80;
+  listen [::]:80;
   server_name app.example.com;
 
-  root /var/www/authkit/web;
+  # Todo el tráfico va por HTTPS. HSTS solo tiene efecto sobre TLS.
+  return 301 https://$host$request_uri;
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name app.example.com;
+
+  ssl_certificate     /etc/letsencrypt/live/app.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/app.example.com/privkey.pem;
+  ssl_protocols       TLSv1.2 TLSv1.3;
+
+  server_tokens off;
+
+  root  /var/www/authkit/web;
   index index.html;
 
   gzip on;
   gzip_types text/css application/javascript application/json image/svg+xml;
 
-  # Assets con hash: cache larga. No cambian de nombre sin cambiar de contenido.
+  # Cabeceras comunes. Se repiten en cada location que use `add_header` porque
+  # Nginx no hereda los `add_header` del bloque padre si el hijo define alguno.
+  include /etc/nginx/snippets/authkit-headers.conf;
+
+  # El index.html no se cachea: las rutas del SPA deben apuntar siempre a los
+  # assets con hash de la última build.
+  add_header Cache-Control "no-cache";
+
+  # Assets con hash: cache larga, no cambian de nombre sin cambiar de contenido.
   location /assets/ {
-    expires 1y;
-    add_header Cache-Control "public, immutable";
+    include /etc/nginx/snippets/authkit-headers.conf;
+    add_header Cache-Control "public, max-age=31536000, immutable";
     try_files $uri =404;
   }
 

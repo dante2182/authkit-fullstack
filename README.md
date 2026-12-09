@@ -99,7 +99,8 @@ pnpm --filter api db:deploy
 pnpm --filter api start
 
 # 4. Publicar el frontend: apps/web/dist
-#    Ver deploy/ para el fallback SPA de Vercel, Netlify y Nginx.
+#    Ver deploy/ para el fallback SPA y las cabeceras de seguridad
+#    de Vercel, Netlify, Cloudflare Pages y Nginx.
 ```
 
 El frontend es un SPA: el hosting debe devolver `index.html` con estado 200 en las rutas que no son ficheros. Sin eso, un F5 en `/account` da 404. Detalle en [`deploy/README.md`](deploy/README.md).

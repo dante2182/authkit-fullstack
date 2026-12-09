@@ -46,6 +46,9 @@ Copia `.env.example` a `.env`:
 Los tipos están declarados en `src/vite-env.d.ts` (`ImportMetaEnv`), así que añadir una variable
 nueva requiere declararla ahí para tener autocompletado.
 
+`VITE_API_URL` también condiciona la CSP del hosting: si la API vive en otro origen, añádelo a
+`connect-src` en `vercel.json` y `public/_headers` (ver [`deploy/README.md`](../../deploy/README.md)).
+
 ## Estructura
 
 ```
