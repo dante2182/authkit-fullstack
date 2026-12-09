@@ -93,7 +93,10 @@ src/
 ```
 
 Las features solo se importan desde fuera por su barril (`@/features/auth`); dentro usan rutas
-relativas. El **React Compiler** está activado vía `babel-plugin-react-compiler` en `vite.config.ts`.
+relativas. **Excepción: las páginas**, que el router importa por módulo
+(`@/features/auth/pages/LoginPage`) para que cada una sea un chunk propio; por eso los
+barriles no las re-exportan. El **React Compiler** está activado vía `babel-plugin-react-compiler`
+en `vite.config.ts`.
 
 ## Errores y avisos
 

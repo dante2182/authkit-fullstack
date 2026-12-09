@@ -12,12 +12,9 @@ export type { AuthCapabilitiesContextValue } from './context/auth-capabilities-c
 export { AuthLayout } from './components/AuthLayout'
 export { GuestRoute, ProtectedRoute } from './components/guards'
 
-// Páginas
-export { ForgotPasswordPage } from './pages/ForgotPasswordPage'
-export { LoginPage } from './pages/LoginPage'
-export { RegisterPage } from './pages/RegisterPage'
-export { ResetPasswordPage } from './pages/ResetPasswordPage'
-export { VerifyEmailPage } from './pages/VerifyEmailPage'
+// Las páginas no se re-exportan: son de nivel ruta y el router las importa por
+// módulo (import dinámico), para que cada una sea su propio chunk. Re-exportarlas
+// aquí las volvería a meter en el bundle inicial vía el barrel.
 
 // Componentes que otras features pueden reutilizar
 export { Alert } from './components/Alert'
