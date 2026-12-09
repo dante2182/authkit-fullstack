@@ -92,6 +92,18 @@ export const adminService = {
           sessionsRevoked = result.count
         }
 
+        // Auditoría persistente en la misma transacción: si no se registra, el
+        // cambio de rol no se aplica. Sin emails ni nombres, solo ids y roles.
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'role.change',
+            targetType: 'user',
+            targetId,
+            metadata: { previousRole: target.role, newRole, sessionsRevoked },
+          },
+        })
+
         return { user, previousRole: target.role, sessionsRevoked }
       },
       { isolationLevel: 'Serializable' },

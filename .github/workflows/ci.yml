@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/api_auth_test
+      # El build de la web falla si falta: se inyecta en el bundle.
+      VITE_API_URL: http://localhost:4000/api
     steps:
       - uses: actions/checkout@v7
 
@@ -25,6 +27,10 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      # El nivel mínimo (high) vive en pnpm-workspace.yaml; aquí solo se ejecuta.
+      - name: Audit dependencies
+        run: pnpm audit
 
       # El cliente de Prisma se genera en `src/generated` (ignorado por git).
       - name: Generate Prisma client

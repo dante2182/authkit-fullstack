@@ -74,6 +74,28 @@ describe('PATCH /api/users/me', () => {
 describe('DELETE /api/users/me', () => {
   it('borra la cuenta, sus sesiones y expira la cookie', async () => {
     const cookie = await registerAndGetCookie()
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { email: credentials.email },
+      select: { id: true },
+    })
+
+    // Tokens de reset ligados al usuario y a otro usuario: solo el primero debe caer.
+    await prisma.verification.createMany({
+      data: [
+        {
+          id: 'verification-own',
+          identifier: 'reset-password:own-token',
+          value: user.id,
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+        {
+          id: 'verification-other',
+          identifier: 'reset-password:other-token',
+          value: 'other-user',
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      ],
+    })
 
     const response = await request(app)
       .delete('/api/users/me')
@@ -84,6 +106,9 @@ describe('DELETE /api/users/me', () => {
     expect(getCookies(response).some((entry) => /Max-Age=0/i.test(entry))).toBe(true)
     expect(await prisma.user.count()).toBe(0)
     expect(await prisma.session.count()).toBe(0)
+    expect(await prisma.verification.findMany({ select: { id: true } })).toEqual([
+      { id: 'verification-other' },
+    ])
 
     const after = await request(app).get('/api/users/me').set('Cookie', cookie)
     expect(after.status).toBe(401)

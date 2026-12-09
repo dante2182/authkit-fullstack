@@ -55,21 +55,25 @@ La plantilla no incluye Docker: cada usuario despliega la web y la API donde pre
 
 **Dominios separados.** La web en `https://app.example.com` y la API en `https://api.example.com`. Exige CORS con credenciales y cookies `SameSite=None; Secure`.
 
-### Variables obligatorias
+### Variables de entorno
 
-| Variable             | Dónde | Qué valor                                                                                 |
-| -------------------- | ----- | ----------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | api   | PostgreSQL accesible desde la API.                                                        |
-| `BETTER_AUTH_SECRET` | api   | 32 bytes aleatorios (`openssl rand -base64 32`).                                          |
-| `BETTER_AUTH_URL`    | api   | Origen de la API, sin `/api`. Debe ser `https://` en producción.                          |
-| `CORS_ORIGIN`        | api   | Origen(es) del frontend, separados por comas. El primero recibe los enlaces de correo.    |
-| `RESEND_API_KEY`     | api   | Obligatoria en producción: sin ella no salen reset ni verificación.                       |
-| `EMAIL_FROM`         | api   | Remitente con dominio verificado en Resend.                                               |
-| `TRUST_PROXY`        | api   | Saltos de proxy delante de la API (`1` en Vercel, Render, Railway o un Nginx).            |
-| `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición. Default `false`: `x-request-id` se emite igual. |
-| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Se inyecta en build.                                 |
+| Variable             | Dónde | Qué valor                                                                                            |
+| -------------------- | ----- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | api   | PostgreSQL accesible desde la API.                                                                   |
+| `BETTER_AUTH_SECRET` | api   | 32 bytes aleatorios (`openssl rand -base64 32`).                                                     |
+| `BETTER_AUTH_URL`    | api   | Origen de la API, sin `/api`. Debe ser `https://` en producción.                                     |
+| `CORS_ORIGIN`        | api   | Origen(es) del frontend, separados por comas. El primero recibe los enlaces de correo.               |
+| `RESEND_API_KEY`     | api   | Obligatoria en producción: sin ella no salen reset ni verificación.                                  |
+| `EMAIL_FROM`         | api   | Remitente con dominio verificado en Resend.                                                          |
+| `TRUST_PROXY`        | api   | Saltos de proxy delante de la API (`1` en Vercel, Render, Railway o un Nginx).                       |
+| `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición (sin `/health`). Default `false`.                           |
+| `SERVE_WEB`          | api   | `true` sirve la web desde la propia API (una sola unidad desplegable). Default `false`.              |
+| `WEB_DIST_DIR`       | api   | Directorio del build de la web con `SERVE_WEB=true`. Default `apps/web/dist`.                        |
+| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`, o ruta relativa (`/api`). Obligatoria: el build falla si falta. |
 
-`NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://` o apunta a `localhost`.
+Las variables con «Default» son opcionales: la API arranca sin ellas y usan ese valor. El resto son obligatorias (en producción, `RESEND_API_KEY` también).
+
+`NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://`, apunta a `localhost`, `TRUST_PROXY` queda sin configurar (`false`), `BETTER_AUTH_SECRET` conserva el valor de ejemplo o `EMAIL_FROM` usa `@authkit.local`. También exige verificar el email salvo que se desactive explícitamente.
 
 ### Cookies según topología
 
@@ -97,10 +101,25 @@ pnpm --filter api db:deploy
 pnpm --filter api start
 
 # 4. Publicar el frontend: apps/web/dist
-#    Ver deploy/ para el fallback SPA de Vercel, Netlify y Nginx.
+#    Ver deploy/ para el fallback SPA y las cabeceras de seguridad
+#    de Vercel, Netlify, Cloudflare Pages y Nginx.
 ```
 
 El frontend es un SPA: el hosting debe devolver `index.html` con estado 200 en las rutas que no son ficheros. Sin eso, un F5 en `/account` da 404. Detalle en [`deploy/README.md`](deploy/README.md).
+
+### Servir la web desde la API (opcional)
+
+Si prefieres una sola unidad desplegable (un contenedor, un servicio de Render/Railway, un VPS con un único proceso), activa `SERVE_WEB=true` en la API. Express sirve `apps/web/dist`, cachea `/assets` con hash durante un año y devuelve `index.html` en las rutas del SPA. `/api` y `/health` conservan sus respuestas JSON y su 404 propio.
+
+```bash
+pnpm build                     # compila api y web
+SERVE_WEB=true pnpm --filter api start
+```
+
+- Requiere `apps/web/dist/index.html`; si falta, la API no arranca y explica cómo generarlo.
+- `WEB_DIST_DIR` permite apuntar a otro directorio (por defecto `apps/web/dist`).
+- El modo está apagado por defecto para que la web siga siendo portable a Vercel, Netlify, Nginx o un CDN.
+- En desarrollo local, `upgrade-insecure-requests` se omite para que Safari no fuerce `https://localhost`; en producción se mantiene.
 
 ### Checklist de humo tras desplegar
 
@@ -156,6 +175,10 @@ del prefijo de la API.
 | GET    | `/api/admin/users`                  | Cookie | Lista usuarios paginada, con búsqueda parcial por `email` (ADMIN verificado) |
 | PATCH  | `/api/admin/users/:id/role`         | Cookie | Cambia el rol de un usuario (ADMIN verificado)                               |
 
+El borrado de cuenta elimina también sus sesiones y cuentas vinculadas (cascade) y
+las filas de `verification` ligadas al usuario, así que no queda ningún token de reset
+vivo. Las verificaciones caducadas se purgan periódicamente junto a las sesiones.
+
 `/api/auth/*` lo sirve el handler nativo de better-auth. `BETTER_AUTH_URL` es el
 origen sin prefijo (`http://localhost:4000`): better-auth añade `/api/auth` con
 `basePath`.
@@ -187,11 +210,11 @@ Dos flags eligen con qué se entra. Los defaults reproducen el comportamiento
 histórico: credenciales activas y registro abierto. Se aplican en el servidor, no
 solo en la UI.
 
-| Variable                          | Default | Qué hace                                                  |
-| --------------------------------- | ------- | --------------------------------------------------------- |
-| `AUTH_EMAIL_PASSWORD_ENABLED`     | `true`  | Habilita login y registro con email/contraseña            |
-| `AUTH_SIGN_UP_ENABLED`            | `true`  | Permite crear cuentas nuevas (credenciales y proveedores) |
-| `AUTH_REQUIRE_EMAIL_VERIFICATION` | `false` | Exige verificar el email para entrar con credenciales     |
+| Variable                          | Default                   | Qué hace                                               |
+| --------------------------------- | ------------------------- | ------------------------------------------------------ |
+| `AUTH_EMAIL_PASSWORD_ENABLED`     | `true`                    | Habilita login y registro con email/contraseña         |
+| `AUTH_SIGN_UP_ENABLED`            | `true`                    | Permite crear cuentas nuevas (credenciales y sociales) |
+| `AUTH_REQUIRE_EMAIL_VERIFICATION` | `false` (`true` en prod.) | Exige verificar el email para entrar con credenciales  |
 
 | Caso                           | Configuración                                             |
 | ------------------------------ | --------------------------------------------------------- |
@@ -236,17 +259,33 @@ Cubierto por `src/modules/auth/account-linking.test.ts`.
 ### Trust proxy
 
 `TRUST_PROXY` controla `app.set('trust proxy', ...)` y, con ello, la IP que ven el rate
-limit y `req.ip`. Ajusta el valor al hosting: `false` sin proxy, `1` con un salto
-(Vercel, Render, Railway, Fly.io, un Nginx) o una lista de IPs/CIDR. `true` está
-prohibido porque permite falsificar la IP y saltarse el rate limit.
+limit y `req.ip`. Ajusta el valor al hosting: `1` con un salto (Vercel, Render,
+Railway, Fly.io, un Nginx), `1,2` con varios saltos encadenados, `0` si la API está
+expuesta directamente, o una lista de IPs/CIDR. `true` está prohibido porque permite
+falsificar la IP y saltarse el rate limit.
+
+En producción no puede quedar en `false` (el valor de `.env.example`): todos los
+clientes compartirían el cubo de rate limit del proxy y un atacante podría bloquear
+a todo el mundo. La API falla al arrancar. Usa `0` solo si no hay ningún proxy delante.
 
 ### Logs
 
-`LOG_LEVEL` controla pino (arranque, errores, avisos propios). El log de acceso por
-petición es aparte: `ACCESS_LOG_ENABLED=true` escribe una línea JSON por request con
-método, path sin query, estado y duración. Viene **apagado**: en producción el volumen
-lo paga el hosting y rara vez se consulta. Toda respuesta lleva `x-request-id` en
-cualquier caso, así que puedes correlacionar desde el navegador o el proxy.
+Todo pasa por pino, en JSON a stdout. `LOG_LEVEL` controla el nivel
+(`fatal | error | warn | info | debug | trace | silent`); en desarrollo se formatea
+con `pino-pretty` para que la terminal sea legible, en producción y en tests no.
+
+- Cada petición recibe un `x-request-id` (o reutiliza el del proxy, saneado) y
+  `req.log` es un logger hijo con ese id: cualquier log dentro de un handler se
+  correlaciona solo. El error no controlado de `errorHandler` se registra así.
+- El log de acceso es aparte: `ACCESS_LOG_ENABLED=true` escribe una línea por request
+  con método, path sin query, estado y duración; `/health` se omite. Viene **apagado**:
+  en producción el volumen lo paga el hosting y rara vez se consulta. Toda respuesta
+  lleva `x-request-id` en cualquier caso, así que puedes correlacionar desde el
+  navegador o el proxy.
+- Se registran como `error` los 5xx y como `warn` los 4xx.
+- `redact` oculta `cookie`, `authorization`, `set-cookie` y los campos
+  `password`/`currentPassword`/`newPassword`/`token`. El serializer de `req` guarda
+  solo `id`, `method`, `url` sin query y `remoteAddress`; el de `res`, solo el estado.
 
 ### Email transaccional (Resend)
 
@@ -258,14 +297,16 @@ cualquier caso, así que puedes correlacionar desde el navegador o el proxy.
   responde `403` con "The domain is not verified" si el remitente no pertenece a un
   dominio verificado, así que los enlaces de verificación, recuperación y cambio de
   correo no llegarían. Verificar el dominio (registros DNS en Resend) es un paso manual
-  del despliegue: nada en el código lo valida.
+  del despliegue: nada en el código lo valida, salvo el remitente de ejemplo
+  `@authkit.local`, que la API rechaza al arrancar en producción.
 - El envío usa fetch nativo contra la API de Resend (sin SDK) y los tests lo sustituyen
   con `vi.mock`.
 - Los callbacks de better-auth **no** esperan al envío: el correo sale en segundo plano
   y un fallo de Resend se registra sin romper la petición.
-- El correo de verificación se envía al registrarse pero **no** bloquea el login:
-  `requireEmailVerification` sigue en `false`, así que `emailVerified` queda disponible
-  para exigirlo solo en las rutas sensibles.
+- El correo de verificación se envía al registrarse. En producción
+  `AUTH_REQUIRE_EMAIL_VERIFICATION` pasa a `true` por defecto y el login queda
+  bloqueado hasta verificar; en desarrollo sigue en `false` para no bloquear un email
+  mal escrito.
 - El reset de contraseña revoca todas las sesiones del usuario
   (`revokeSessionsOnPasswordReset`).
 - Los enlaces del correo apuntan a la API (`/api/auth/...`). El destino de la
@@ -278,10 +319,11 @@ cualquier caso, así que puedes correlacionar desde el navegador o el proxy.
 Hay dos mecanismos independientes:
 
 - **Login con credenciales**: `AUTH_REQUIRE_EMAIL_VERIFICATION=true` activa
-  `emailAndPassword.requireEmailVerification` de better-auth. Un usuario con
-  `emailVerified: false` recibe `403 EMAIL_NOT_VERIFIED` al iniciar sesión y se le
-  reenvía el enlace. El login social no se ve afectado: better-auth lo controla por
-  proveedor (`requireEmailVerification` en cada uno), no con esta variable.
+  `emailAndPassword.requireEmailVerification` de better-auth. En producción es el
+  default; `false` lo desactiva explícitamente. Un usuario con `emailVerified: false`
+  recibe `403 EMAIL_NOT_VERIFIED` al iniciar sesión y se le reenvía el enlace. El login
+  social no se ve afectado: better-auth lo controla por proveedor
+  (`requireEmailVerification` en cada uno), no con esta variable.
 - **Rutas concretas**: `requireVerifiedEmail` (`src/modules/auth/auth.middleware.ts`)
   devuelve `401` sin sesión y `403` con código `EMAIL_NOT_VERIFIED` si
   `emailVerified` es `false`.
@@ -369,8 +411,8 @@ Solo se devuelven campos seguros (`id`, `name`, `email`, `emailVerified`, `role`
 - No se puede dejar el sistema sin ningún `ADMIN` (la comprobación corre en una
   transacción `Serializable`).
 - Al quitar privilegios se revocan **todas** las sesiones del usuario afectado.
-- El cambio se registra con pino (`admin.role.changed`) con ids y roles, sin datos
-  sensibles.
+- El cambio se registra en la tabla `audit_log` (`role.change`, ids, roles y sesiones
+  revocadas) y en pino (`admin.role.changed`), sin datos sensibles.
 
 #### Bootstrap del primer administrador
 
@@ -477,11 +519,11 @@ pnpm --filter api test:watch  # modo watch
 - Cobertura: registro (cookie httpOnly, sin `token` en el body), acceso protegido solo
   con esa cookie, login, logout (con y sin cookie), cookie falsificada, sesión
   expirada, `GET/PATCH/DELETE /api/users/me`, validaciones de entrada, limpieza de
-  sesiones expiradas, permisos y roles (anti-escalada, paginación, último admin,
-  revocación de sesiones y frescura del rol sin `cookieCache`).
+  sesiones y verificaciones expiradas, permisos y roles (anti-escalada, paginación,
+  último admin, revocación de sesiones y frescura del rol sin `cookieCache`).
 
 CI: `.github/workflows/ci.yml` ejecuta `format:check`, `lint`, `typecheck`, `test` y
-`build` en cada push a `main` y en cada pull request. Arranca el PostgreSQL que ya trae el
+`build` en cada push (a cualquier rama) y en cada pull request. Arranca el PostgreSQL que ya trae el
 runner, sin contenedores. `build` es el único paso que valida el bundling del frontend y el
 emit de TypeScript de la API.
 
@@ -522,38 +564,36 @@ El formato se ejecuta siempre desde la raíz: las apps no tienen scripts `format
 
 Si el hook falla, el commit se cancela.
 
-## Convención de commits
+## Convención para los commits
 
-Se recomienda seguir **Conventional Commits** con el formato:
+Cada commit debe comenzar con el tipo de cambio seguido de una descripción breve y clara.
 
-```
-<tipo>(<scope opcional>): <descripción>
-```
+| Tipo               | Emoji |       Código corto        | Uso                                                                        |
+| ------------------ | :---: | :-----------------------: | -------------------------------------------------------------------------- |
+| `feat` / `feature` |  ✨   |       `:sparkles:`        | Añadir una nueva funcionalidad.                                            |
+| `fix` / `bugfix`   |  🐛   |          `:bug:`          | Corregir un error.                                                         |
+| `hotfix`           |  🚑   |       `:ambulance:`       | Aplicar una corrección urgente en producción.                              |
+| `refactor`         |  ♻️   |        `:recycle:`        | Reestructurar el código sin alterar su comportamiento.                     |
+| `chore`            |  🔧   |        `:wrench:`         | Realizar tareas de mantenimiento, configuración o actualizar dependencias. |
+| `release`          |  🚀   | `:rocket:` / `:bookmark:` | Publicar una versión o realizar un despliegue.                             |
+| `docs`             |  📝   |         `:memo:`          | Modificar o ampliar la documentación.                                      |
+| `style`            |  🎨   |          `:art:`          | Cambiar formato, estilos o diseño de la interfaz.                          |
+| `test`             |  ✅   |   `:white_check_mark:`    | Añadir o actualizar pruebas unitarias o de integración.                    |
+| `perf`             |  ⚡   |          `:zap:`          | Mejorar el rendimiento.                                                    |
 
-| Tipo       | Para qué                                    |
-| ---------- | ------------------------------------------- |
-| `feat`     | Nueva funcionalidad                         |
-| `fix`      | Corrección de un bug                        |
-| `docs`     | Solo documentación                          |
-| `style`    | Formato, sin cambios de comportamiento      |
-| `refactor` | Reestructura sin cambiar comportamiento     |
-| `perf`     | Mejora de rendimiento                       |
-| `test`     | Tests                                       |
-| `build`    | Build, dependencias, tooling de empaquetado |
-| `ci`       | Configuración de integración continua       |
-| `chore`    | Tareas varias (deps, config)                |
-| `revert`   | Revertir un commit anterior                 |
+### Formato recomendado
 
-Scopes recomendados: `web`, `api`, `repo`, `deps`.
-
-```bash
-git commit -m "feat(web): añade pantalla de login"
-git commit -m "fix(api): corrige la validación del email"
-git commit -m "chore(repo): actualiza dependencias"
+```text
+"😊" <tipo>:<descripción breve>
 ```
 
-Los títulos pueden escribirse en español. Se recomienda el modo imperativo, sin punto final y
-un máximo de 100 caracteres en la cabecera.
+### Ejemplos
+
+```text
+✨ feat(form): añadir el formulario de contacto
+🐛 fix(email-validation): corregir la validación del correo electrónico
+📝 docs(readme): actualizar las instrucciones de instalación
+```
 
 > El formato es una recomendación: no hay validación automática del mensaje de commit. Los hooks
 > solo comprueban formato, lint y tipos del código.

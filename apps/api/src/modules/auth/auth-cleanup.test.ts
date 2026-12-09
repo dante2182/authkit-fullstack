@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../../config/prisma.js'
 import { resetDatabase } from '../../test/db.js'
-import { deleteExpiredSessions, startSessionCleanup } from './session-cleanup.js'
+import {
+  deleteExpiredSessions,
+  deleteExpiredVerifications,
+  startAuthCleanup,
+} from './auth-cleanup.js'
 
 async function createUser(): Promise<string> {
   const user = await prisma.user.create({
@@ -22,6 +26,17 @@ function sessionData(id: string, userId: string, expiresAt: Date) {
     id,
     token: `token-${id}`,
     userId,
+    expiresAt,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  }
+}
+
+function verificationData(id: string, value: string, expiresAt: Date) {
+  return {
+    id,
+    identifier: `reset-password:${id}`,
+    value,
     expiresAt,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -57,8 +72,33 @@ describe('deleteExpiredSessions', () => {
   })
 })
 
-describe('startSessionCleanup', () => {
+describe('deleteExpiredVerifications', () => {
+  it('elimina solo las verificaciones expiradas', async () => {
+    const userId = await createUser()
+
+    await prisma.verification.createMany({
+      data: [
+        verificationData('expired-1', userId, new Date(Date.now() - 60_000)),
+        verificationData('expired-2', userId, new Date(Date.now() - 120_000)),
+        verificationData('valid-1', userId, new Date(Date.now() + 60_000)),
+      ],
+    })
+
+    const deleted = await deleteExpiredVerifications()
+
+    expect(deleted).toBe(2)
+    const remaining = await prisma.verification.findMany({ select: { id: true } })
+    expect(remaining).toEqual([{ id: 'valid-1' }])
+  })
+
+  it('devuelve 0 cuando no hay nada que borrar', async () => {
+    await createUser()
+    await expect(deleteExpiredVerifications()).resolves.toBe(0)
+  })
+})
+
+describe('startAuthCleanup', () => {
   it('no arranca la tarea periódica en el entorno de test', () => {
-    expect(startSessionCleanup()).toBeNull()
+    expect(startAuthCleanup()).toBeNull()
   })
 })

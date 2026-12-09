@@ -31,6 +31,11 @@ export const usersService = {
   },
 
   remove(id: string) {
-    return prisma.user.delete({ where: { id }, select: { id: true } })
+    return prisma.$transaction(async (tx) => {
+      // `verification` no tiene FK a User y guarda el id del usuario en `value`.
+      // Se borra antes que el usuario para no dejar tokens de reset huérfanos.
+      await tx.verification.deleteMany({ where: { value: id } })
+      return tx.user.delete({ where: { id }, select: { id: true } })
+    })
   },
 }

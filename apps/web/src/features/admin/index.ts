@@ -2,5 +2,6 @@
 
 export { AdminAccessDenied } from './components/AdminAccessDenied'
 export { AdminRoute } from './components/AdminRoute'
-export { AdminUsersPage } from './pages/AdminUsersPage'
+// Las páginas no se re-exportan aquí: el router las importa por módulo para que
+// cada una sea un chunk propio (ver `app/router.tsx`).
 export type { AdminPagination, AdminUser, AdminUsersResponse, UserRole } from './types'

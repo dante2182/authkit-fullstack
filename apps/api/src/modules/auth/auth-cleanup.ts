@@ -1,9 +1,11 @@
 import { env } from '../../config/env.js'
+import { logger } from '../../config/logger.js'
 import { prisma } from '../../config/prisma.js'
 
 const MINUTE_MS = 60_000
 
-// better-auth no purga sesiones expiradas: sin esto la tabla `session` crece sin límite.
+// better-auth no purga filas caducadas: sin esto, `session` y `verification`
+// crecen sin límite.
 export async function deleteExpiredSessions(): Promise<number> {
   const { count } = await prisma.session.deleteMany({
     where: { expiresAt: { lt: new Date() } },
@@ -11,19 +13,34 @@ export async function deleteExpiredSessions(): Promise<number> {
   return count
 }
 
+// Tokens de reset de contraseña y borrado de cuenta: caducan por tiempo y no
+// siempre se consumen, así que sus filas quedarían para siempre.
+export async function deleteExpiredVerifications(): Promise<number> {
+  const { count } = await prisma.verification.deleteMany({
+    where: { expiresAt: { lt: new Date() } },
+  })
+  return count
+}
+
 async function runCleanup(): Promise<void> {
   try {
-    const deleted = await deleteExpiredSessions()
-    console.log(`[session-cleanup] ${deleted} sesión(es) expirada(s) eliminada(s)`)
+    const [sessions, verifications] = await Promise.all([
+      deleteExpiredSessions(),
+      deleteExpiredVerifications(),
+    ])
+    logger.info(
+      { sessions, verifications },
+      'Limpieza de sesiones y verificaciones expiradas completada',
+    )
   } catch (error) {
     // Un fallo de limpieza no debe tumbar el proceso.
-    console.error('[session-cleanup] Error al eliminar sesiones expiradas:', error)
+    logger.error({ err: error }, 'Error al eliminar filas expiradas')
   }
 }
 
 // Limpia al arrancar y luego cada SESSION_CLEANUP_INTERVAL_MINUTES con setInterval:
 // una única tarea diaria no necesita cron ni concurrencia.
-export function startSessionCleanup(): NodeJS.Timeout | null {
+export function startAuthCleanup(): NodeJS.Timeout | null {
   if (env.NODE_ENV === 'test') return null
 
   void runCleanup()

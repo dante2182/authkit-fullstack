@@ -9,12 +9,13 @@ import {
 import { buildSocialProvidersConfig } from './auth-capabilities.js'
 import { buildCookieAttributes } from './cookies.js'
 import { env } from './env.js'
+import { logger } from './logger.js'
 import { prisma } from './prisma.js'
 
 // No se espera el envío: un fallo de Resend se registra y no rompe la petición.
 function sendEmailInBackground(message: EmailMessage): void {
   void emailService.send(message).catch((error: unknown) => {
-    console.error(`[email] No se pudo enviar "${message.subject}":`, error)
+    logger.error({ err: error, subject: message.subject }, 'No se pudo enviar el email')
   })
 }
 
@@ -38,7 +39,8 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
-    // Envía el correo al registrarse, pero la verificación no bloquea el login.
+    // Envía el correo al registrarse. Si AUTH_REQUIRE_EMAIL_VERIFICATION está activo,
+    // el login con credenciales queda bloqueado hasta verificar.
     sendOnSignUp: true,
     sendVerificationEmail: async ({ user, url }) => {
       sendEmailInBackground(verificationEmail({ to: user.email, name: user.name }, url))

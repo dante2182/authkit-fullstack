@@ -1,6 +1,7 @@
 import { APIError } from 'better-auth/api'
 import type { NextFunction, Request, Response } from 'express'
 import { ZodError } from 'zod'
+import { logger } from '../../config/logger.js'
 import { AppError } from './app-error.js'
 
 const CLIENT_ERROR_CODES: Record<number, string> = {
@@ -21,12 +22,7 @@ function isClientHttpError(err: unknown): err is { status: number } {
   return typeof status === 'number' && status >= 400 && status < 500
 }
 
-export function errorHandler(
-  err: unknown,
-  _req: Request,
-  res: Response,
-  _next: NextFunction,
-): void {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof AppError) {
     res.status(err.status).json({
       error: { code: err.code, message: err.message, details: err.details },
@@ -66,7 +62,11 @@ export function errorHandler(
     return
   }
 
-  console.error(err)
+  // Log estructurado con el `requestId` de la petición: es la única línea que
+  // permite cruzar el error con el resto de logs de esa request. El fallback evita
+  // que el error handler reviente si se monta sin el middleware de logging.
+  const log = req.log ?? logger
+  log.error({ err }, 'unhandled-error')
   res.status(500).json({
     error: { code: 'INTERNAL_ERROR', message: 'Error interno del servidor' },
   })

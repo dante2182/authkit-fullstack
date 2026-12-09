@@ -1,3 +1,4 @@
+import path from 'node:path'
 import cors from 'cors'
 import express from 'express'
 import type { Express } from 'express'
@@ -14,35 +15,16 @@ import {
   sensitiveNewEmailRateLimit,
   usersRateLimit,
 } from './config/rate-limit.js'
+import { parseTrustProxy } from './config/trust-proxy.js'
 import { healthRouter } from './modules/health/health.routes.js'
 import { router } from './routes/index.js'
 import { errorHandler } from './shared/errors/error-handler.js'
+import { noStore } from './shared/middlewares/no-store.js'
 import { notFoundHandler } from './shared/middlewares/not-found.js'
-import { createRequestId } from './shared/middlewares/request-id.js'
-
-// `true` se rechaza: confiar en cualquier proxy permite falsificar la IP y saltarse el rate limit.
-export function parseTrustProxy(value: string): boolean | number | string[] {
-  const trimmed = value.trim()
-
-  if (trimmed === '' || trimmed === 'false') return false
-  if (trimmed === 'true') {
-    throw new Error(
-      'TRUST_PROXY=true no está permitido: indica el número de proxies (p. ej. 1) o una lista de IPs/CIDR',
-    )
-  }
-  if (/^\d+$/.test(trimmed)) return Number(trimmed)
-
-  return trimmed
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter(Boolean)
-}
+import { requestLogger } from './shared/middlewares/request-logger.js'
+import { defaultWebDistDir, mountWebApp } from './shared/middlewares/serve-web.js'
 
 export const trustProxy = parseTrustProxy(env.TRUST_PROXY)
-
-if (env.NODE_ENV === 'production' && trustProxy === false) {
-  console.warn('[server] TRUST_PROXY=false en producción: revisa si hay un proxy delante')
-}
 
 export const app: Express = express()
 
@@ -50,9 +32,23 @@ export const app: Express = express()
 app.set('trust proxy', trustProxy)
 app.disable('x-powered-by')
 
-app.use(helmet())
-app.use(createRequestId({ accessLog: env.ACCESS_LOG_ENABLED }))
+// `upgrade-insecure-requests` viaja por defecto; en desarrollo local (http) Safari
+// subiría la petición a https y rompería la SPA servida por la API. En producción
+// se mantiene para forzar HTTPS.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
+      },
+    },
+  }),
+)
+app.use(requestLogger)
 app.use(cors(corsOptions))
+
+// Ninguna respuesta de /api debe cachearse: puede contener datos de sesión.
+app.use('/api', noStore)
 
 // Fija el callback de los enlaces: sin esto un callbackURL manipulado redirige fuera del sitio.
 function forceCallbackURL(callbackURL: string) {
@@ -114,5 +110,12 @@ app.use('/api/users', usersRateLimit)
 app.use('/api/admin', adminRateLimit)
 
 app.use('/api', router)
+
+// Modo opcional de una sola unidad desplegable: la API sirve también la SPA.
+// Apagado por defecto; la web se publica como estático en cualquier hosting.
+if (env.SERVE_WEB) {
+  mountWebApp(app, env.WEB_DIST_DIR ? path.resolve(env.WEB_DIST_DIR) : defaultWebDistDir())
+}
+
 app.use(notFoundHandler)
 app.use(errorHandler)

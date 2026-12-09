@@ -79,3 +79,21 @@ model Verification {
   @@index([identifier])
   @@map("verification")
 }
+
+// Rastro de acciones administrativas. Sin FK a User a propósito: el registro debe
+// sobrevivir al borrado del actor o del objetivo. Solo guarda ids y metadatos
+// acotados (roles, contadores), nunca emails ni nombres.
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("audit_log")
+}

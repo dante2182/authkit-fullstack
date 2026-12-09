@@ -1,6 +1,13 @@
 import 'dotenv/config'
 import { z } from 'zod'
 import { parseCorsOrigins } from './cors-origins.js'
+import { parseTrustProxy } from './trust-proxy.js'
+
+// Se rechaza en producción: es el valor que trae .env.example, y arrancar con un
+// secreto conocido permitiría firmar sesiones ajenas.
+const PLACEHOLDER_SECRET = 'replace-me-with-a-32-byte-random-string'
+// Dominio ficticio del remitente por defecto: Resend lo rechaza con 403.
+const PLACEHOLDER_EMAIL_DOMAIN = '@authkit.local'
 
 // `.env` trae `CLAVE=` como string vacío, no undefined: se normaliza a undefined antes de validar.
 const emptyToUndefined = (value: unknown) =>
@@ -25,6 +32,11 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
+    // Servir el build de apps/web desde esta misma API (una sola unidad desplegable).
+    // Apagado por defecto: la web se publica como estático en cualquier hosting.
+    SERVE_WEB: optionalBooleanFlag('false'),
+    // Directorio del build de la web con SERVE_WEB=true. Vacío = apps/web/dist.
+    WEB_DIST_DIR: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
     DATABASE_URL: z.url(),
     CORS_ORIGIN: z.string().default('http://localhost:5173').transform(parseCorsOrigins),
     BETTER_AUTH_SECRET: z.string().min(32, 'Debe tener al menos 32 caracteres'),
@@ -38,8 +50,13 @@ export const envSchema = z
     // se cierra con AUTH_SIGN_UP_ENABLED=false (paneles internos).
     AUTH_EMAIL_PASSWORD_ENABLED: optionalBooleanFlag('true'),
     AUTH_SIGN_UP_ENABLED: optionalBooleanFlag('true'),
-    // Exige verificar el email para entrar con credenciales. Default false: no bloquear un email mal escrito.
-    AUTH_REQUIRE_EMAIL_VERIFICATION: optionalBooleanFlag('false'),
+    // Exige verificar el email para entrar con credenciales. En producción el default
+    // es true (un email sin verificar permite reclamar direcciones ajenas); en
+    // desarrollo sigue en false para no bloquear un email mal escrito.
+    AUTH_REQUIRE_EMAIL_VERIFICATION: z.preprocess(
+      emptyToUndefined,
+      z.enum(['true', 'false']).optional(),
+    ),
     // Una línea JSON por petición. Apagado por defecto: el volumen lo paga el
     // hosting y rara vez se consulta. `x-request-id` se emite igual.
     ACCESS_LOG_ENABLED: optionalBooleanFlag('false'),
@@ -49,7 +66,7 @@ export const envSchema = z
     GITHUB_CLIENT_ID: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
     GITHUB_CLIENT_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
     // Valor de `trust proxy`: false sin proxy, 1 un salto (Vercel, Render...), 1,2 varios
-    // saltos, o lista de IPs/CIDR. Ver parseTrustProxy en app.ts.
+    // saltos, o lista de IPs/CIDR. Ver parseTrustProxy en trust-proxy.ts.
     TRUST_PROXY: z.string().default('false'),
     // Minutos entre limpiezas de sesiones expiradas (default: 1 día).
     SESSION_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().positive().default(1440),
@@ -114,6 +131,19 @@ export const envSchema = z
       })
     }
 
+    // TRUST_PROXY se valida aquí para que un valor mal formado falle al arrancar con un
+    // mensaje legible, en lugar de reventar al importar app.ts.
+    let trustProxy: ReturnType<typeof parseTrustProxy> | undefined
+    try {
+      trustProxy = parseTrustProxy(value.TRUST_PROXY)
+    } catch (error) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TRUST_PROXY'],
+        message: error instanceof Error ? error.message : 'Valor inválido',
+      })
+    }
+
     if (value.NODE_ENV !== 'production') return
     if (!value.RESEND_API_KEY) {
       ctx.addIssue({
@@ -162,7 +192,44 @@ export const envSchema = z
         })
       }
     }
+
+    // Sin trust proxy, req.ip es la IP del proxy: todos los clientes comparten el mismo
+    // cubo de rate limit y un atacante puede bloquear a todo el mundo. Falla al arrancar.
+    if (trustProxy === false) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TRUST_PROXY'],
+        message:
+          'Obligatorio en producción: indica los saltos del proxy (1 en Vercel, Render, Railway o Nginx) o 0 si la API está expuesta directamente',
+      })
+    }
+
+    if (value.BETTER_AUTH_SECRET === PLACEHOLDER_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BETTER_AUTH_SECRET'],
+        message:
+          'En producción no puede usarse el secreto de ejemplo: genera uno con `openssl rand -base64 32`',
+      })
+    }
+
+    if (value.EMAIL_FROM.includes(PLACEHOLDER_EMAIL_DOMAIN)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_FROM'],
+        message: 'En producción el remitente debe usar un dominio verificado en Resend',
+      })
+    }
   })
+  .transform((value) => ({
+    ...value,
+    // Default según entorno: verificar el email es obligatorio en producción salvo que
+    // se desactive explícitamente con AUTH_REQUIRE_EMAIL_VERIFICATION=false.
+    AUTH_REQUIRE_EMAIL_VERIFICATION:
+      value.AUTH_REQUIRE_EMAIL_VERIFICATION === undefined
+        ? value.NODE_ENV === 'production'
+        : value.AUTH_REQUIRE_EMAIL_VERIFICATION === 'true',
+  }))
 
 const parsed = envSchema.safeParse(process.env)
 
