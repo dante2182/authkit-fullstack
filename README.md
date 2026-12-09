@@ -69,7 +69,7 @@ La plantilla no incluye Docker: cada usuario despliega la web y la API donde pre
 | `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición (sin `/health`). Default `false`.              |
 | `SERVE_WEB`          | api   | `true` sirve la web desde la propia API (una sola unidad desplegable). Default `false`. |
 | `WEB_DIST_DIR`       | api   | Directorio del build de la web con `SERVE_WEB=true`. Default `apps/web/dist`.           |
-| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Se inyecta en build.                               |
+| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Obligatoria: el build falla si falta.              |
 
 `NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://`, apunta a `localhost`, `TRUST_PROXY` queda sin configurar (`false`), `BETTER_AUTH_SECRET` conserva el valor de ejemplo o `EMAIL_FROM` usa `@authkit.local`. También exige verificar el email salvo que se desactive explícitamente.
 
