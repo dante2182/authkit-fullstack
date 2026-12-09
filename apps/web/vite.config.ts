@@ -19,6 +19,10 @@ function assertApiUrl(value: string | undefined): void {
     )
   }
 
+  // Ruta relativa al mismo origen (p. ej. `/api`): válida para la topología
+  // recomendada, donde el proxy sirve web y API bajo el mismo dominio.
+  if (raw.startsWith('/') && !raw.startsWith('//')) return
+
   let url: URL
   try {
     url = new URL(raw)

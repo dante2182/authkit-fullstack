@@ -55,21 +55,23 @@ La plantilla no incluye Docker: cada usuario despliega la web y la API donde pre
 
 **Dominios separados.** La web en `https://app.example.com` y la API en `https://api.example.com`. Exige CORS con credenciales y cookies `SameSite=None; Secure`.
 
-### Variables obligatorias
+### Variables de entorno
 
-| Variable             | Dónde | Qué valor                                                                               |
-| -------------------- | ----- | --------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | api   | PostgreSQL accesible desde la API.                                                      |
-| `BETTER_AUTH_SECRET` | api   | 32 bytes aleatorios (`openssl rand -base64 32`).                                        |
-| `BETTER_AUTH_URL`    | api   | Origen de la API, sin `/api`. Debe ser `https://` en producción.                        |
-| `CORS_ORIGIN`        | api   | Origen(es) del frontend, separados por comas. El primero recibe los enlaces de correo.  |
-| `RESEND_API_KEY`     | api   | Obligatoria en producción: sin ella no salen reset ni verificación.                     |
-| `EMAIL_FROM`         | api   | Remitente con dominio verificado en Resend.                                             |
-| `TRUST_PROXY`        | api   | Saltos de proxy delante de la API (`1` en Vercel, Render, Railway o un Nginx).          |
-| `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición (sin `/health`). Default `false`.              |
-| `SERVE_WEB`          | api   | `true` sirve la web desde la propia API (una sola unidad desplegable). Default `false`. |
-| `WEB_DIST_DIR`       | api   | Directorio del build de la web con `SERVE_WEB=true`. Default `apps/web/dist`.           |
-| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Obligatoria: el build falla si falta.              |
+| Variable             | Dónde | Qué valor                                                                                            |
+| -------------------- | ----- | ---------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | api   | PostgreSQL accesible desde la API.                                                                   |
+| `BETTER_AUTH_SECRET` | api   | 32 bytes aleatorios (`openssl rand -base64 32`).                                                     |
+| `BETTER_AUTH_URL`    | api   | Origen de la API, sin `/api`. Debe ser `https://` en producción.                                     |
+| `CORS_ORIGIN`        | api   | Origen(es) del frontend, separados por comas. El primero recibe los enlaces de correo.               |
+| `RESEND_API_KEY`     | api   | Obligatoria en producción: sin ella no salen reset ni verificación.                                  |
+| `EMAIL_FROM`         | api   | Remitente con dominio verificado en Resend.                                                          |
+| `TRUST_PROXY`        | api   | Saltos de proxy delante de la API (`1` en Vercel, Render, Railway o un Nginx).                       |
+| `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición (sin `/health`). Default `false`.                           |
+| `SERVE_WEB`          | api   | `true` sirve la web desde la propia API (una sola unidad desplegable). Default `false`.              |
+| `WEB_DIST_DIR`       | api   | Directorio del build de la web con `SERVE_WEB=true`. Default `apps/web/dist`.                        |
+| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`, o ruta relativa (`/api`). Obligatoria: el build falla si falta. |
+
+Las variables con «Default» son opcionales: la API arranca sin ellas y usan ese valor. El resto son obligatorias (en producción, `RESEND_API_KEY` también).
 
 `NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://`, apunta a `localhost`, `TRUST_PROXY` queda sin configurar (`false`), `BETTER_AUTH_SECRET` conserva el valor de ejemplo o `EMAIL_FROM` usa `@authkit.local`. También exige verificar el email salvo que se desactive explícitamente.
 
@@ -521,7 +523,7 @@ pnpm --filter api test:watch  # modo watch
   último admin, revocación de sesiones y frescura del rol sin `cookieCache`).
 
 CI: `.github/workflows/ci.yml` ejecuta `format:check`, `lint`, `typecheck`, `test` y
-`build` en cada push a `main` y en cada pull request. Arranca el PostgreSQL que ya trae el
+`build` en cada push (a cualquier rama) y en cada pull request. Arranca el PostgreSQL que ya trae el
 runner, sin contenedores. `build` es el único paso que valida el bundling del frontend y el
 emit de TypeScript de la API.
 
