@@ -57,17 +57,19 @@ La plantilla no incluye Docker: cada usuario despliega la web y la API donde pre
 
 ### Variables obligatorias
 
-| Variable             | Dónde | Qué valor                                                                              |
-| -------------------- | ----- | -------------------------------------------------------------------------------------- |
-| `DATABASE_URL`       | api   | PostgreSQL accesible desde la API.                                                     |
-| `BETTER_AUTH_SECRET` | api   | 32 bytes aleatorios (`openssl rand -base64 32`).                                       |
-| `BETTER_AUTH_URL`    | api   | Origen de la API, sin `/api`. Debe ser `https://` en producción.                       |
-| `CORS_ORIGIN`        | api   | Origen(es) del frontend, separados por comas. El primero recibe los enlaces de correo. |
-| `RESEND_API_KEY`     | api   | Obligatoria en producción: sin ella no salen reset ni verificación.                    |
-| `EMAIL_FROM`         | api   | Remitente con dominio verificado en Resend.                                            |
-| `TRUST_PROXY`        | api   | Saltos de proxy delante de la API (`1` en Vercel, Render, Railway o un Nginx).         |
-| `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición (sin `/health`). Default `false`.             |
-| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Se inyecta en build.                              |
+| Variable             | Dónde | Qué valor                                                                               |
+| -------------------- | ----- | --------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | api   | PostgreSQL accesible desde la API.                                                      |
+| `BETTER_AUTH_SECRET` | api   | 32 bytes aleatorios (`openssl rand -base64 32`).                                        |
+| `BETTER_AUTH_URL`    | api   | Origen de la API, sin `/api`. Debe ser `https://` en producción.                        |
+| `CORS_ORIGIN`        | api   | Origen(es) del frontend, separados por comas. El primero recibe los enlaces de correo.  |
+| `RESEND_API_KEY`     | api   | Obligatoria en producción: sin ella no salen reset ni verificación.                     |
+| `EMAIL_FROM`         | api   | Remitente con dominio verificado en Resend.                                             |
+| `TRUST_PROXY`        | api   | Saltos de proxy delante de la API (`1` en Vercel, Render, Railway o un Nginx).          |
+| `ACCESS_LOG_ENABLED` | api   | `true` añade una línea JSON por petición (sin `/health`). Default `false`.              |
+| `SERVE_WEB`          | api   | `true` sirve la web desde la propia API (una sola unidad desplegable). Default `false`. |
+| `WEB_DIST_DIR`       | api   | Directorio del build de la web con `SERVE_WEB=true`. Default `apps/web/dist`.           |
+| `VITE_API_URL`       | web   | URL de la API **incluyendo** `/api`. Se inyecta en build.                               |
 
 `NODE_ENV=production` activa validaciones de arranque: la API no arranca si `BETTER_AUTH_URL` o algún origen de `CORS_ORIGIN` no usa `https://`, apunta a `localhost`, `TRUST_PROXY` queda sin configurar (`false`), `BETTER_AUTH_SECRET` conserva el valor de ejemplo o `EMAIL_FROM` usa `@authkit.local`. También exige verificar el email salvo que se desactive explícitamente.
 
@@ -101,6 +103,20 @@ pnpm --filter api start
 ```
 
 El frontend es un SPA: el hosting debe devolver `index.html` con estado 200 en las rutas que no son ficheros. Sin eso, un F5 en `/account` da 404. Detalle en [`deploy/README.md`](deploy/README.md).
+
+### Servir la web desde la API (opcional)
+
+Si prefieres una sola unidad desplegable (un contenedor, un servicio de Render/Railway, un VPS con un único proceso), activa `SERVE_WEB=true` en la API. Express sirve `apps/web/dist`, cachea `/assets` con hash durante un año y devuelve `index.html` en las rutas del SPA. `/api` y `/health` conservan sus respuestas JSON y su 404 propio.
+
+```bash
+pnpm build                     # compila api y web
+SERVE_WEB=true pnpm --filter api start
+```
+
+- Requiere `apps/web/dist/index.html`; si falta, la API no arranca y explica cómo generarlo.
+- `WEB_DIST_DIR` permite apuntar a otro directorio (por defecto `apps/web/dist`).
+- El modo está apagado por defecto para que la web siga siendo portable a Vercel, Netlify, Nginx o un CDN.
+- En desarrollo local, `upgrade-insecure-requests` se omite para que Safari no fuerce `https://localhost`; en producción se mantiene.
 
 ### Checklist de humo tras desplegar
 

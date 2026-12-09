@@ -1,6 +1,8 @@
 # Despliegue de la web
 
-`pnpm --filter web build` genera `apps/web/dist`. Ese directorio es lo que se publica: no hay servidor Node para el frontend.
+`pnpm --filter web build` genera `apps/web/dist`. Ese directorio es lo que se publica: por defecto no hay servidor Node para el frontend.
+
+La API puede servirlo ella misma con `SERVE_WEB=true` (ver «Servir la web desde la API» en el README raíz). Es un modo opcional para una sola unidad desplegable; si publicas estático, sigue siendo la opción portable.
 
 El router es de cliente (`createBrowserRouter`), así que **el hosting debe devolver `index.html` con estado 200** en cualquier ruta que no sea un fichero real. Sin eso, un F5 en `/account` o `/admin/users` da 404.
 
