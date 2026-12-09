@@ -46,6 +46,13 @@ Copia `.env.example` a `.env`:
 Los tipos están declarados en `src/vite-env.d.ts` (`ImportMetaEnv`), así que añadir una variable
 nueva requiere declararla ahí para tener autocompletado.
 
+El build falla si `VITE_API_URL` no está definida o no es una URL `http`/`https` válida (o una
+ruta relativa al mismo origen, como `/api`): se inyecta en el bundle y sin ella la app se publicaría
+con todas las peticiones rotas.
+
+`VITE_API_URL` también condiciona la CSP del hosting: si la API vive en otro origen, añádelo a
+`connect-src` en `vercel.json` y `public/_headers` (ver [`deploy/README.md`](../../deploy/README.md)).
+
 ## Estructura
 
 ```
@@ -93,7 +100,10 @@ src/
 ```
 
 Las features solo se importan desde fuera por su barril (`@/features/auth`); dentro usan rutas
-relativas. El **React Compiler** está activado vía `babel-plugin-react-compiler` en `vite.config.ts`.
+relativas. **Excepción: las páginas**, que el router importa por módulo
+(`@/features/auth/pages/LoginPage`) para que cada una sea un chunk propio; por eso los
+barriles no las re-exportan. El **React Compiler** está activado vía `babel-plugin-react-compiler`
+en `vite.config.ts`.
 
 ## Errores y avisos
 

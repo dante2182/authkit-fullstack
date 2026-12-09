@@ -32,6 +32,11 @@ export const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
+    // Servir el build de apps/web desde esta misma API (una sola unidad desplegable).
+    // Apagado por defecto: la web se publica como estático en cualquier hosting.
+    SERVE_WEB: optionalBooleanFlag('false'),
+    // Directorio del build de la web con SERVE_WEB=true. Vacío = apps/web/dist.
+    WEB_DIST_DIR: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
     DATABASE_URL: z.url(),
     CORS_ORIGIN: z.string().default('http://localhost:5173').transform(parseCorsOrigins),
     BETTER_AUTH_SECRET: z.string().min(32, 'Debe tener al menos 32 caracteres'),
