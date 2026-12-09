@@ -6,7 +6,5 @@ import { authCapabilities } from '../../config/auth-capabilities.js'
 export const configRouter: Router = Router()
 
 configRouter.get('/auth', (_req, res) => {
-  // Cambia al desplegar (activar un proveedor, cerrar el registro): no cachear.
-  res.set('Cache-Control', 'no-store')
   res.json(authCapabilities)
 })

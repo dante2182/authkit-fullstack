@@ -19,6 +19,7 @@ import { parseTrustProxy } from './config/trust-proxy.js'
 import { healthRouter } from './modules/health/health.routes.js'
 import { router } from './routes/index.js'
 import { errorHandler } from './shared/errors/error-handler.js'
+import { noStore } from './shared/middlewares/no-store.js'
 import { notFoundHandler } from './shared/middlewares/not-found.js'
 import { requestLogger } from './shared/middlewares/request-logger.js'
 import { defaultWebDistDir, mountWebApp } from './shared/middlewares/serve-web.js'
@@ -45,6 +46,9 @@ app.use(
 )
 app.use(requestLogger)
 app.use(cors(corsOptions))
+
+// Ninguna respuesta de /api debe cachearse: puede contener datos de sesión.
+app.use('/api', noStore)
 
 // Fija el callback de los enlaces: sin esto un callbackURL manipulado redirige fuera del sitio.
 function forceCallbackURL(callbackURL: string) {
